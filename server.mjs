@@ -38,8 +38,9 @@ const server = http.createServer(async (req,res) => {
       if (!update.run(next.version,JSON.stringify(next),version).changes) return json(409,{error:'Actualiza la vista.'});
       return json(200,next);
     }
-    if (req.method !== 'GET' || !Object.hasOwn(files,req.url)) return json(404,{error:'Ruta desconocida.'});
-    const file = files[req.url];
+    const path = req.url.split('?')[0];
+    if (req.method !== 'GET' || !Object.hasOwn(files,path)) return json(404,{error:'Ruta desconocida.'});
+    const file = files[path];
     if (file.endsWith('.webp')) {
       const image = await readFile(new URL('./docs/'+file,import.meta.url));
       res.writeHead(200,{'Content-Type':'image/webp'});
