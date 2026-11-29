@@ -8,7 +8,7 @@ db.exec('CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1
 db.prepare('INSERT OR IGNORE INTO workspace VALUES (1,0,?)').run(JSON.stringify(initialState()));
 const read = db.prepare('SELECT data FROM workspace WHERE id=1');
 const update = db.prepare('UPDATE workspace SET version=?, data=? WHERE id=1 AND version=?');
-const files = {'/':'index.html','/app.mjs':'app.mjs','/domain.mjs':'domain.mjs','/style.css':'style.css'};
+const files = {'/':'index.html','/app.mjs':'app.mjs','/domain.mjs':'domain.mjs','/style.css':'style.css','/service-tools.mjs':'service-tools.mjs','/salon.webp':'salon.webp'};
 const mime = {html:'text/html',mjs:'text/javascript',css:'text/css'};
 const port = Number(process.env.PORT || 3000);
 const server = http.createServer(async (req,res) => {
@@ -40,6 +40,11 @@ const server = http.createServer(async (req,res) => {
     }
     if (req.method !== 'GET' || !Object.hasOwn(files,req.url)) return json(404,{error:'Ruta desconocida.'});
     const file = files[req.url];
+    if (file.endsWith('.webp')) {
+      const image = await readFile(new URL('./docs/'+file,import.meta.url));
+      res.writeHead(200,{'Content-Type':'image/webp'});
+      return res.end(image);
+    }
     let content = await readFile(new URL('./docs/'+file,import.meta.url),'utf8');
     if (file === 'index.html') content = content.replace('data-mode="demo"', 'data-mode="server"');
     res.writeHead(200,{'Content-Type':mime[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});

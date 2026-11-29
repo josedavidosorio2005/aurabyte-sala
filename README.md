@@ -44,3 +44,11 @@ Abre http://127.0.0.1:3000. El servidor crea el archivo local `sala.sqlite`. Las
 ## Alcance de la versión
 
 Cada instalación administra un establecimiento. La demo pública guarda datos en el navegador y el servidor escucha en la interfaz local. Los medios de pago se registran manualmente. Para una puesta en producción multiusuario quedarían autenticación por roles, conciliación de pagos, respaldo automático y facturación electrónica.
+
+## Asistente e integraciones
+
+El asistente funciona en español mediante consultas guiadas sobre los datos del establecimiento. Busca mesas por zona y aforo, consulta precios, productos agotados, consumo abierto y ventas del día en hora colombiana. Funciona en el dispositivo sin claves de API.
+
+En **Integraciones**, el equipo puede abrir un mensaje de WhatsApp o un correo con la carta disponible, copiar su texto, imprimirla o guardarla como PDF. La caja exporta un CSV compatible con Excel y Google Sheets. Desde el detalle de una venta se puede imprimir el comprobante interno. El envío final del mensaje se realiza en la aplicación elegida.
+
+**Carta para clientes** genera un enlace de solo lectura con una copia de la carta disponible. El cliente puede buscar por producto o categoría y filtrar por presupuesto. El enlace contiene nombre comercial, color, productos y precios. Cuando se modifica la carta, hay que generar y compartir un enlace nuevo.

@@ -1,6 +1,7 @@
 <!doctype html>
-<html lang="es" data-mode="demo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#183e31"><title>Aurabyte Sala</title><link rel="stylesheet" href="./style.css"></head>
-<body><header><strong class="brand"><i aria-hidden="true">✳</i> Aurabyte <em>Sala</em></strong><span id="mode"></span></header>
-<main><section class="hero"><div><small>Panel del establecimiento</small><h1 id="business">Casa Laurel</h1><span id="date"></span></div><div class="motif" aria-hidden="true">✳</div></section>
-<nav aria-label="Secciones"></nav><div id="notice" role="status"></div><section id="view"></section></main>
-<dialog aria-labelledby="dialog-title"><button class="close" aria-label="Cerrar">×</button><div id="detail"></div></dialog><script type="module" src="./app.mjs"></script></body></html>
+<html lang="es" data-mode="demo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#183e31"><title>Aurabyte Sala · Panel del establecimiento</title><link rel="stylesheet" href="./style.css"></head>
+<body><a href="#view" class="skip">Ir al contenido</a><aside><div class="brand"><i aria-hidden="true">✳</i><strong>Aurabyte <em>Sala</em></strong></div><nav aria-label="Secciones"></nav><div class="connection"><i aria-hidden="true"></i><span id="mode"></span></div></aside>
+<main><header><div class="crumb">Mi establecimiento <span aria-hidden="true">/</span> <b id="section-label">Mesas</b></div><button class="assistant-launch" data-action="assistant"><span aria-hidden="true">✦</span> Asistente de sala</button></header>
+<section class="hero"><div><small>Panel del establecimiento</small><h1 id="business">Casa Laurel</h1><span id="date"></span></div></section>
+<div id="notice" role="status"></div><section id="view" tabindex="-1"></section></main>
+<dialog aria-labelledby="dialog-title"><button class="close" aria-label="Cerrar">×</button><div id="detail"></div></dialog><section id="print-sheet"></section><script type="module" src="./app.mjs"></script></body></html>
