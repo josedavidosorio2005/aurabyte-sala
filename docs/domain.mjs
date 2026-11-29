@@ -8,6 +8,25 @@ function integer(value, min, max) {
   requireValue(Number.isSafeInteger(value) && value >= min && value <= max, `Ingresa un número entero entre ${min} y ${max}.`);
   return value;
 }
+const demoNames=['Arepas de chócolo','Trucha a la plancha','Limonada de coco','Cerveza artesanal','Flan de café','Papas criollas'];
+export function photoFor(item){
+  if (item.photo !== undefined) return item.photo;
+  const pos=demoNames.indexOf(item.name);
+  return pos===item.id-1 ? './fotos/plato-'+item.id+'.webp' : '';
+}
+export function validPhoto(src){
+  if(typeof src!=='string')return false;
+  if(src===''||/^\.\/fotos\/plato-[1-6]\.webp$/.test(src))return true;
+  if(src.length<=140000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(src))return true;
+  if(src.length>1600)return false;
+  try{const url=new URL(src);return url.protocol==='https:'&&!url.username&&!url.password;}catch{return false;}
+}
+export function sellingPrice(item){return item.promo || item.price;}
+function shortText(value,max){
+  requireValue(typeof value==='string'&&value.trim().length<=max,'El texto supera el máximo de '+max+' caracteres.');
+  return value.trim();
+}
+
 export function initialState() {
   const items = [
     ['Arepas de chócolo', 'Entradas', 14000], ['Trucha a la plancha', 'Fuertes', 38000],
@@ -61,7 +80,11 @@ export function apply(current, action, now = new Date().toISOString()) {
   switch (type) {
     case 'business':
       requireValue(colors.includes(action.color), 'Selecciona un color válido.');
-      state.business = {name:label(action.name),color:action.color}; break;
+      requireValue(['Galería','Lista'].includes(action.layout??state.business.layout??'Galería'),'Diseño inválido.');
+      const phone=action.phone??state.business.phone??'';
+      requireValue(typeof phone==='string'&&(!phone||/^[1-9]\d{6,14}$/.test(phone)),'Usa el indicativo del país y el número de WhatsApp, solo dígitos.');
+      state.business = {phone,name:label(action.name),color:action.color,layout:action.layout??state.business.layout??'Galería',
+        intro:shortText(action.intro??state.business.intro??'',140)}; break;
     case 'table': {
       const name = label(action.name);
       requireValue(!state.tables.some(row => row.name.toLowerCase() === name.toLowerCase()), 'Ya existe una mesa con ese nombre.');
@@ -73,6 +96,13 @@ export function apply(current, action, now = new Date().toISOString()) {
       const station=action.station ?? stationFor(item || values);
       requireValue(['Cocina','Barra'].includes(station),'Selecciona una estación válida.');
       values.station=station;
+      const promo=action.promo===undefined?item?.promo:action.promo;
+      values.promo=promo==null?null:integer(promo,1,values.price-1);
+      values.description=shortText(action.description??item?.description??'',220);
+      values.featured=action.featured??item?.featured??false;
+      requireValue(typeof values.featured==='boolean','Selecciona si el producto es destacado.');
+      values.photo=action.photo??(item?photoFor(item):'');
+      requireValue(validPhoto(values.photo),'Selecciona una foto válida o una dirección HTTPS.');
       if (item) Object.assign(item, values);
       else state.items.push({id:state.items.length+1,...values});
       break;
@@ -82,9 +112,10 @@ export function apply(current, action, now = new Date().toISOString()) {
       table.order = {guests:integer(action.guests,1,table.seats),lines:[],opened:now}; break;
     case 'add': {
       requireValue(table?.order && item?.available, 'Revisa la mesa y la disponibilidad del producto.');
-      const line = table.order.lines.find(row => row.item === item.id && row.price === item.price && row.name === item.name);
+      const price=sellingPrice(item);
+      const line = table.order.lines.find(row => row.item === item.id && row.price === price && row.name === item.name);
       if (line) line.qty = integer(line.qty+1,1,999);
-      else table.order.lines.push({item:item.id,name:item.name,price:item.price,qty:1});
+      else table.order.lines.push({item:item.id,name:item.name,price,qty:1});
       break;
     }
     case 'subtract': {

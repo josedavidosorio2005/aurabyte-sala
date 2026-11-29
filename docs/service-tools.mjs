@@ -1,4 +1,4 @@
-import {total,activeTickets} from './domain.mjs?v=3';
+import {total,activeTickets,sellingPrice,photoFor,validPhoto} from './domain.mjs?v=4';
 
 export const money = value => new Intl.NumberFormat('es-CO',{
   style:'currency', currency:'COP', maximumFractionDigits:0
@@ -10,7 +10,7 @@ export function menuText(state) {
   const available = state.items.filter(item => item.available);
   const categories = [...new Set(available.map(item => item.category))];
   return [state.business.name,...categories.map(category => [category,...available
-    .filter(item => item.category===category).map(item => item.name+' · '+money(item.price))].join('\n'))].join('\n\n');
+    .filter(item => item.category===category).map(item => item.name+' · '+money(sellingPrice(item)))].join('\n'))].join('\n\n');
 }
 
 export function salesCsv(sales) {
@@ -32,12 +32,12 @@ export function answer(state, question, now=new Date()) {
     return {text:tickets.length?tickets.map(t=>t.table+' · '+t.station+' · '+t.stage).join('\n'):'No hay comandas que coincidan.',page:'Comandas'};
   }
   const product=state.items.find(i=>q.includes(normalize(i.name)));
-  if(product) return {text:`${product.name} cuesta ${money(product.price)} y está ${product.available?'disponible':'agotado'}.`,page:'Carta'};
+  if(product) return {text:`${product.name} cuesta ${money(sellingPrice(product))} y está ${product.available?'disponible':'agotado'}.`,page:'Carta'};
   if(/compart|whats|correo|export|excel|imprim/.test(q)) return {text:'En Integraciones puedes compartir la carta por WhatsApp o correo, imprimirla y exportar el historial de caja a CSV.',page:'Integraciones'};
   if(/agotad|disponib.*(plato|producto)|carta|menu|bebida/.test(q)) {
     const missing=/agotad/.test(q);
     const items=state.items.filter(i=>missing?!i.available:i.available);
-    return {text:items.length?items.map(i=>missing?i.name:i.name+' · '+money(i.price)).join('\n'):missing?'Toda la carta está disponible.':'No hay productos disponibles.',page:'Carta'};
+    return {text:items.length?items.map(i=>missing?i.name:i.name+' · '+money(sellingPrice(i))).join('\n'):missing?'Toda la carta está disponible.':'No hay productos disponibles.',page:'Carta'};
   }
   if(/caja|venta|vendid|vendim|factur|recaud|cobrad|ingres/.test(q)){
     const today=/hoy|dia/.test(q);
@@ -57,13 +57,22 @@ export function answer(state, question, now=new Date()) {
   return {text:'Puedo consultar mesas, productos y ventas. Prueba «mesa para 4 en terraza», «productos agotados» o «ventas de hoy».'};
 }
 
+export function publicMenu(state){
+  const items=state.items.filter(i=>i.available).map(i=>({
+    name:i.name,category:i.category,price:sellingPrice(i),
+    ...(i.promo?{before:i.price}:{}),...(i.description?{description:i.description}:{}),
+    ...(photoFor(i)?{photo:photoFor(i)}:{}),...(i.featured?{featured:true}:{})
+  }));
+  return {name:state.business.name,color:state.business.color,items,
+    ...(state.business.phone?{phone:state.business.phone}:{}),...(state.business.intro?{intro:state.business.intro}:{}),...(state.business.layout?{layout:state.business.layout}:{})};
+}
 export function menuLink(state, location){
   const url=new URL(location);
-  const items=state.items.filter(i=>i.available).map(({name,category,price})=>({name,category,price}));
-  if(!items.length)throw Error('Agrega un producto disponible antes de compartir la carta.');
-  const payload=JSON.stringify({name:state.business.name,color:state.business.color,items});
+  const menu=publicMenu(state);
+  if(!menu.items.length)throw Error('Agrega un producto disponible antes de compartir la carta.');
+  const payload=JSON.stringify(menu);
   url.hash='carta='+btoa(Array.from(new TextEncoder().encode(payload),b=>String.fromCharCode(b)).join(''));
-  if(url.href.length>7800)throw Error('La carta es demasiado extensa para un enlace. Compártela por texto o PDF.');
+  if(url.href.length>7800)throw Error('Las fotos o el contenido superan el tamaño de un enlace. En Carta, usa Descargar carta interactiva para compartir el archivo con tus fotos.');
   return url.href;
 }
 export function readMenu(hash){
@@ -71,5 +80,8 @@ export function readMenu(hash){
   const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hash.slice(7)),c=>c.charCodeAt(0))));
   const validName=value=>typeof value==='string'&&value.trim().length>0&&value.length<=60;
   if(!validName(data.name)||!Array.isArray(data.items)||!data.items.length||!data.items.every(i=>validName(i.name)&&validName(i.category)&&Number.isSafeInteger(i.price)&&i.price>0&&i.price<=10000000))throw Error('Carta inválida.');
+  if(data.items.some(i=>!validPhoto(i.photo??'')||(i.description!==undefined&&(typeof i.description!=='string'||i.description.length>220))||(i.before!==undefined&&(!Number.isSafeInteger(i.before)||i.before<=i.price))))throw Error('Producto inválido.');
+  if(data.intro!==undefined&&(typeof data.intro!=='string'||data.intro.length>140))throw Error('Presentación inválida.');
+  if(data.phone!==undefined&&(typeof data.phone!=='string'||!/^[1-9]\d{6,14}$/.test(data.phone)))throw Error('Contacto inválido.');
   return data;
 }

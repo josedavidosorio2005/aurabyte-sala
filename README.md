@@ -58,3 +58,13 @@ En **Integraciones**, el equipo puede abrir un mensaje de WhatsApp o un correo c
 En Mesas, agrega productos y usa **Enviar a preparación**. Cada envío agrupa las nuevas unidades por estación. La estación de cada producto se configura en Carta. En **Comandas**, cocina y barra pueden filtrar su bandeja, empezar una preparación, marcarla lista y confirmar su entrega. El salón muestra cuáles están listas para llevar. Las pestañas del mismo navegador se actualizan al recibir cambios y el servidor local consulta las novedades cada cinco segundos en Mesas y Comandas, fuera de los formularios.
 
 El asistente responde a **Comandas listas**. Desde una mesa, **Dividir la cuenta** calcula partes iguales en pesos enteros y asigna el sobrante de un peso a las primeras partes. El cobro conserva un solo medio de pago.
+
+## Carta visual y venta asistida
+
+En **Carta → Editar** puedes cargar fotos JPG, PNG y WebP desde el dispositivo, usar una URL HTTPS o elegir imágenes ilustrativas de la galería. Configura descripción, recomendación de la casa, precio habitual y precio en oferta. El precio vigente se aplica al agregar nuevas unidades, incluso cuando la mesa ya está abierta. Las unidades anteriores conservan su importe.
+
+En **Personalizar** elige galería o lista, presentación, color y número público de WhatsApp con indicativo internacional. **Vista previa de cliente** permite probar el diseño y armar una selección. El cliente ve el total estimado y puede preparar una consulta por WhatsApp si se configuró el número. La confirmación del pedido queda en manos del establecimiento.
+
+Los enlaces públicos contienen una copia de la carta. Para compartir cambios, genera un enlace nuevo. Con fotos cargadas que excedan el tamaño del enlace, usa la opción de imprimir como PDF con imágenes, o utiliza direcciones HTTPS para las fotos.
+
+**Descargar carta interactiva** crea un HTML para enviar como archivo. Conserva búsqueda, filtros, selección y cálculo de total. Incluye las fotos subidas y las de la galería dentro del archivo. Las imágenes por URL y el envío a WhatsApp requieren conexión.
