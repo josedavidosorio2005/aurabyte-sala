@@ -52,3 +52,9 @@ El asistente funciona en español mediante consultas guiadas sobre los datos del
 En **Integraciones**, el equipo puede abrir un mensaje de WhatsApp o un correo con la carta disponible, copiar su texto, imprimirla o guardarla como PDF. La caja exporta un CSV compatible con Excel y Google Sheets. Desde el detalle de una venta se puede imprimir el comprobante interno. El envío final del mensaje se realiza en la aplicación elegida.
 
 **Carta para clientes** genera un enlace de solo lectura con una copia de la carta disponible. El cliente puede buscar por producto o categoría y filtrar por presupuesto. El enlace contiene nombre comercial, color, productos y precios. Cuando se modifica la carta, hay que generar y compartir un enlace nuevo.
+
+## Pase de servicio
+
+En Mesas, agrega productos y usa **Enviar a preparación**. Cada envío agrupa las nuevas unidades por estación. La estación de cada producto se configura en Carta. En **Comandas**, cocina y barra pueden filtrar su bandeja, empezar una preparación, marcarla lista y confirmar su entrega. El salón muestra cuáles están listas para llevar. Las pestañas del mismo navegador se actualizan al recibir cambios y el servidor local consulta las novedades cada cinco segundos en Mesas y Comandas, fuera de los formularios.
+
+El asistente responde a **Comandas listas**. Desde una mesa, **Dividir la cuenta** calcula partes iguales en pesos enteros y asigna el sobrante de un peso a las primeras partes. El cobro conserva un solo medio de pago.

@@ -1,10 +1,10 @@
-import {answer, menuText, salesCsv, money, menuLink, readMenu} from './service-tools.mjs';
-import {initialState, apply, total} from './domain.mjs';
+import {answer, menuText, salesCsv, money, menuLink, readMenu} from './service-tools.mjs?v=3';
+import {initialState, apply, total, stationFor, stages, activeTickets, splitBill} from './domain.mjs?v=3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const local = document.documentElement.dataset.mode === 'demo';
 const key = 'aurabyte-sala-v1';
-const tabs = ['Mesas','Carta','Caja','Integraciones','Personalizar'];
+const tabs = ['Mesas','Comandas','Carta','Caja','Integraciones','Personalizar'];
 let state, page = 'Mesas', zone = '', selected = null, busy = false;
 const dialog = $('dialog');
 const notice = message => { $('#notice').textContent = message; };
@@ -38,7 +38,12 @@ async function save(action,keep=false) {
     }
     render();
     if (keep) tableDetail(); else dialog.close();
-    notice(action.type==='pay'?'Cuenta registrada en caja.':'Cambios guardados.');
+    const feedback={pay:'Cuenta registrada en caja.',dispatch:'Comanda enviada a su estación.',advance:'Estado de la comanda actualizado.'};
+    notice(feedback[action.type]||'Cambios guardados.');
+    if(action.type==='advance'){
+      const moved=document.querySelector('[data-ticket="'+action.ticket+'"]');
+      if(moved){moved.focus({preventScroll:true});moved.closest('.ticket').classList.add('ticket-arrived');}
+    }
   } catch(error) {
     dialog.close(); notice(error.message);
     try {state=await load();render();} catch { /* Keep the last visible state. */ }
@@ -54,7 +59,7 @@ const integrations = [
 ];
 let conversation=[];
 function assistantView(){
-  const suggestions=['Mesa para 4 en terraza','Ventas de hoy','Productos agotados'];
+  const suggestions=['Mesa para 4 en terraza','Comandas listas','Ventas de hoy','Productos agotados'];
   const history=conversation.map(({question,result})=>`<div class="question">${esc(question)}</div><div class="reply">${esc(result.text)}</div>${result.page?`<button type="button" data-jump="${esc(result.page)}" data-filter="${esc(result.zone||'')}">Ir a ${esc(result.page)} ↗</button>`:''}`).join('');
   show('Asistente de sala',`<p>Consulta la disponibilidad, los precios y las ventas de tu establecimiento.</p><div class="chat-log" role="log">${history}</div><div class="choices">${suggestions.map(q=>`<button type="button" data-question="${q}">${q}</button>`).join('')}</div><form data-form="ask"><label>Tu consulta<input name="question" required maxlength="180" placeholder="¿Qué mesas están libres?" autocomplete="off"></label><button class="primary">Consultar</button></form>`);
   const log=$('.chat-log'); log.scrollTop=log.scrollHeight;
@@ -97,19 +102,52 @@ function integrate(action){
   }
 }
 
+let stationFilter='Todas';
+const nextLabels=['Empezar preparación','Marcar lista','Confirmar entrega'];
+function boardHtml(){
+  const all=activeTickets(state);
+  const tickets=all.filter(t=>stationFilter==='Todas'||stationFilter===t.station);
+  const filters=['Todas','Cocina','Barra'].map(name=>`<button data-station="${name}" aria-pressed="${stationFilter===name}">${name}</button>`).join('');
+  const lanes=stages.slice(0,3).map((stage,index)=>{
+    const cards=tickets.filter(t=>t.stage===stage);
+    return `<section class="lane lane-${index}"><h3><i></i>${stage}<span>${cards.length}</span></h3>${cards.map(t=>`<article class="ticket"><div class="ticket-head"><small>${t.station} · #${t.id}</small><time>${new Date(t.created).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}</time></div><h4>${esc(t.table)}</h4><small>${esc(t.zone)}</small><ul>${t.lines.map(l=>`<li><b>${l.qty}×</b> ${esc(l.name)}</li>`).join('')}</ul><button class="primary" data-ticket="${t.id}" data-from="${stage}">${nextLabels[index]} →</button></article>`).join('')||`<p>${['Las nuevas comandas aparecerán aquí.','Aquí verás los pedidos que se están preparando.','Aquí verás los pedidos listos para llevar a la mesa.'][index]}</p>`}</section>`;
+  }).join('');
+  return heading('Pase de servicio')+`<p class="board-help">Sigue cada comanda desde que llega a cocina o barra hasta que se entrega en la mesa.</p><div class="filters">${filters}</div><div class="board">${lanes}</div>`;
+}
+function tableStatus(t){
+  const tickets=t.order?.tickets||[];
+  if(tickets.some(x=>x.stage==='Lista'))return 'Lista para llevar';
+  if(tickets.some(x=>x.stage==='En preparación'))return 'En preparación';
+  if(tickets.some(x=>x.stage==='Recibida'))return 'Comanda enviada';
+  return t.order?'En servicio':'Libre';
+}
+function splitView(people){
+  const t=state.tables.find(t=>t.id===selected);
+  const amount=total(t.order.lines);
+  const shares=splitBill(amount,people);
+  const groups=new Map();
+  for(const share of shares)groups.set(share,(groups.get(share)||0)+1);
+  show('Dividir la cuenta',`<p>${esc(t.name)} · Total ${money(amount)}</p><form data-form="split">${field('Personas que pagan','people',people,'number','min="1" max="30"')}<button>Calcular reparto</button></form><div class="split-result">${[...groups].map(([share,count])=>`<p><strong>${money(share)}</strong> × ${count} ${count===1?'persona':'personas'}</p>`).join('')}</div><p>Reparto orientativo en pesos enteros. El cobro se registra por el total de la mesa.</p>${button('Volver al pedido','table',selected)}`);
+}
+
 function render() {
   document.body.dataset.color=state.business.color;
   $('#business').textContent=state.business.name;
   $('#section-label').textContent=page;
-  const icons={Mesas:'⊞',Carta:'☷',Caja:'▤',Integraciones:'⌘',Personalizar:'⚙'};
+  const icons={Mesas:'⊞',Comandas:'≋',Carta:'☷',Caja:'▤',Integraciones:'⌘',Personalizar:'⚙'};
   $('nav').innerHTML=tabs.map(name=>`<button data-page="${name}" aria-current="${name===page?'page':'false'}"><span aria-hidden="true">${icons[name]}</span>${name}</button>`).join('');
   const open=state.tables.filter(t=>t.order);
   const zones=[...new Set(state.tables.map(t=>t.zone))];
-  if (page==='Mesas') {
+  const live=activeTickets(state);
+  const ready=live.filter(t=>t.stage==='Lista').length;
+  $('#pass-status').textContent=ready?ready+' para entregar':live.length+' en curso';
+  if (page==='Comandas') {
+    $('#view').innerHTML=boardHtml();
+  } else if (page==='Mesas') {
     $('#view').innerHTML=`<div class="metrics">${[['Mesas libres',state.tables.length-open.length],['En servicio',open.length],['Consumo abierto',money(open.reduce((sum,t)=>sum+total(t.order.lines),0))]].map(([label,value])=>`<article><small>${label}</small><strong>${value}</strong></article>`).join('')}</div>`+
       heading('Plano de mesas',button('+ Nueva mesa','new-table','','primary'))+
       `<div class="filters">${['',...zones].map(z=>`<button data-zone="${esc(z)}" aria-pressed="${z===zone}">${esc(z||'Todas')}</button>`).join('')}</div><div class="grid">`+
-      state.tables.filter(t=>!zone||t.zone===zone).map(t=>`<button class="table-card ${t.order?'occupied':''}" data-action="table" data-id="${t.id}"><span class="top"><small>${esc(t.zone)}</small><span class="pill">${t.order?'En servicio':'Libre'}</span></span><span class="furniture" aria-hidden="true"><i></i></span><strong>${esc(t.name)}</strong><span>${t.order?money(total(t.order.lines))+' · '+t.order.guests+' personas':t.seats+' puestos'}</span></button>`).join('')+'</div>';
+      state.tables.filter(t=>!zone||t.zone===zone).map(t=>`<button class="table-card ${t.order?'occupied':''}" data-action="table" data-id="${t.id}"><span class="top"><small>${esc(t.zone)}</small><span class="pill">${tableStatus(t)}</span></span><span class="furniture" aria-hidden="true"><i>${String(t.id).padStart(2,'0')}</i></span><strong>${esc(t.name)}</strong><span>${t.order?money(total(t.order.lines))+' · '+t.order.guests+' personas':t.seats+' puestos'}</span></button>`).join('')+'</div>';
   } else if (page==='Carta') {
     $('#view').innerHTML=heading('Carta del negocio',button('+ Producto','product','','primary'))+
       [...new Set(state.items.map(i=>i.category))].map(c=>`<h3>${esc(c)}</h3><div class="list">${state.items.filter(i=>i.category===c).map(i=>`<div class="row"><div><b>${esc(i.name)}</b><small>${i.available?'Disponible':'Agotado'}</small></div><span>${money(i.price)}</span>${button('Editar','product',i.id)}</div>`).join('')}</div>`).join('');
@@ -127,18 +165,24 @@ function show(title,html) {
   if(!dialog.open) dialog.showModal();
 }
 function linesHtml(lines,editable=false) {
-  return lines.map((l,i)=>`<div class="row"><span>${l.qty} × ${esc(l.name)}<small>${money(l.price)} c/u</small></span><b>${money(l.qty*l.price)}</b>${editable?button('Quitar uno','subtract',i):''}</div>`).join('');
+  return lines.map((l,i)=>`<div class="row"><span>${l.qty} × ${esc(l.name)}<small>${money(l.price)} c/u</small></span><b>${money(l.qty*l.price)}</b>${editable&&l.qty>(l.sent||0)?button('Quitar uno','subtract',i):''}</div>`).join('');
 }
 function tableDetail() {
   const t=state.tables.find(t=>t.id===selected);
   if(!t.order) return show(t.name,`<p>${esc(t.zone)} · ${t.seats} puestos</p><form data-form="open">${field('Personas en la mesa','guests',1,'number',`min="1" max="${t.seats}"`)}<button class="primary">Abrir mesa</button></form>`);
-  const {lines,guests}=t.order;
-  show(t.name,`<p>${guests} personas · ${esc(t.zone)}</p><h3>Agregar a la cuenta</h3><div class="choices">${state.items.filter(i=>i.available).map(i=>button(i.name+' · '+money(i.price),'add',i.id)).join('')||'Sin productos disponibles'}</div><h3>Pedido actual</h3>${linesHtml(lines,true)||'<p>La cuenta está vacía.</p>'}<div class="sum">Total <strong>${money(total(lines))}</strong></div>${lines.length?`<form data-form="pay">${select('Medio de pago','method',['Efectivo','Tarjeta','Transferencia'])}<button class="primary">Registrar cobro y liberar mesa</button></form>`:button('Liberar mesa','release')}`);
+  const {lines,guests,tickets=[]}=t.order;
+  const pending=lines.reduce((sum,l)=>sum+l.qty-(l.sent||0),0);
+  const unserved=tickets.some(t=>t.stage!=='Entregada');
+  const actions=pending?button('Enviar a preparación ('+pending+')','dispatch','','primary'):'';
+  const summary=tickets.map(ticket=>`<div class="ticket-summary"><span>${ticket.station} · #${ticket.id}</span><b>${ticket.stage}</b></div>`).join('');
+  show(t.name,`<p>${guests} personas · ${esc(t.zone)}</p><h3>Agregar a la cuenta</h3><div class="choices">${state.items.filter(i=>i.available).map(i=>button(i.name+' · '+money(i.price),'add',i.id)).join('')||'Sin productos disponibles'}</div><h3>Pedido actual</h3>${linesHtml(lines,true)||'<p>La cuenta está vacía.</p>'}<div class="sum">Total <strong>${money(total(lines))}</strong></div>${actions}${summary}${lines.length?button('Dividir la cuenta','split'):''}${lines.length?(unserved?'<p>Confirma la entrega en Comandas para habilitar el cobro.</p>':`<form data-form="pay">${select('Medio de pago','method',['Efectivo','Tarjeta','Transferencia'])}<button class="primary">Registrar cobro y liberar mesa</button></form>`):button('Liberar mesa','release')}`);
 }
 document.addEventListener('click',event=>{
   const el=event.target.closest('button'); if(!el||busy)return;
   if(el.classList.contains('close'))return dialog.close();
   if(el.dataset.jump){page=el.dataset.jump;zone=el.dataset.filter||'';dialog.close();render();$('#view').focus();return;}
+  if(el.dataset.station){stationFilter=el.dataset.station;return render();}
+  if(el.dataset.ticket)return save({type:'advance',ticket:Number(el.dataset.ticket),from:el.dataset.from});
   if(el.dataset.question)return ask(el.dataset.question);
   if(el.dataset.page){page=el.dataset.page;notice('');return render();}
   if(el.dataset.zone!==undefined){zone=el.dataset.zone;return render();}
@@ -158,8 +202,10 @@ document.addEventListener('click',event=>{
     case 'new-table':return show('Nueva mesa',`<form data-form="table">${field('Nombre','name')}${field('Zona','zone',zone||'Salón')}${field('Puestos','seats',4,'number','min="1" max="30"')}<button class="primary">Crear mesa</button></form>`);
     case 'product':{
       const i=state.items.find(i=>i.id===id);
-      return show(i?'Editar producto':'Nuevo producto',`<form data-form="product" data-id="${id}">${field('Nombre','name',i?.name)}${field('Categoría','category',i?.category)}${field('Precio en COP','price',i?.price,'number','min="1" max="10000000"')}<label class="check"><input type="checkbox" name="available" ${!i||i.available?'checked':''}> Disponible para pedidos</label><button class="primary">Guardar producto</button></form>`);
+      return show(i?'Editar producto':'Nuevo producto',`<form data-form="product" data-id="${id}">${field('Nombre','name',i?.name)}${field('Categoría','category',i?.category)}${select('Estación de preparación','station',['Cocina','Barra'],i?stationFor(i):'Cocina')}${field('Precio en COP','price',i?.price,'number','min="1" max="10000000"')}<label class="check"><input type="checkbox" name="available" ${!i||i.available?'checked':''}> Disponible para pedidos</label><button class="primary">Guardar producto</button></form>`);
     }
+    case 'dispatch':return save({type:'dispatch',table:selected},true);
+    case 'split':return splitView(state.tables.find(t=>t.id===selected).order.guests);
     case 'add':return save({type:'add',table:selected,item:id},true);
     case 'subtract':return save({type:'subtract',table:selected,index:id},true);
     case 'release':return save({type:'release',table:selected});
@@ -173,6 +219,7 @@ document.addEventListener('submit',event=>{
   event.preventDefault();
   const f=event.target, data=Object.fromEntries(new FormData(f));
   if(f.classList.contains('menu-search'))return;
+  if(f.dataset.form==='split'){splitView(Number(data.people));return;}
   if(f.dataset.form==='ask'){if(data.question.trim())ask(data.question.trim());return;}
   for(const k of ['seats','price','guests'])if(k in data)data[k]=Number(data[k]);
   save({...data,type:f.dataset.form,table:selected,item:Number(f.dataset.id)||0,available:data.available==='on'},f.dataset.form==='open');
@@ -181,6 +228,7 @@ $('#mode').textContent=local?'Demo personal · este navegador':'Servidor local �
 $('#date').textContent=new Intl.DateTimeFormat('es-CO',{dateStyle:'full'}).format(new Date());
 function customerMenu(){
   document.body.classList.add('customer');
+  $('.hero-pass').remove();
   document.querySelector('aside').remove();
   document.querySelector('header').remove();
   $('.hero small').textContent='Carta del establecimiento';
@@ -204,4 +252,14 @@ if(location.hash.startsWith('#carta=')){
   try{customerMenu();}catch{notice('Este enlace de carta está incompleto. Solicita uno nuevo al establecimiento.');}
 }else{
   try {state=await load();render();} catch {notice('No se pudieron leer los datos guardados.');}
+  async function refreshService(){
+    if(document.hidden||dialog.open||busy||!['Mesas','Comandas'].includes(page))return;
+    try{
+      const updated=await load();
+      if(!dialog.open&&!busy&&['Mesas','Comandas'].includes(page)&&updated.version>state.version){state=updated;render();}
+    }catch{/* Retry on the next refresh. */}
+  }
+  window.addEventListener('storage',refreshService);
+  window.addEventListener('focus',refreshService);
+  if(!local)setInterval(refreshService,5000);
 }

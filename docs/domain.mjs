@@ -19,6 +19,40 @@ export function initialState() {
     items: items.map(([name, category, price], i) => ({id:i+1,name,category,price,available:true}))};
 }
 export function total(lines) { return lines.reduce((sum,line) => sum + line.price * line.qty, 0); }
+export const stages = ['Recibida','En preparación','Lista','Entregada'];
+export function stationFor(product) {
+  return product.station || (/bebida|bar|coctel|cóctel|vino|cerveza/i.test(product.category) ? 'Barra' : 'Cocina');
+}
+export function activeTickets(state) {
+  return state.tables.flatMap(table => (table.order?.tickets || [])
+    .filter(ticket => ticket.stage !== 'Entregada')
+    .map(ticket => ({...ticket,table:table.name,zone:table.zone})))
+    .sort((a,b)=>a.id-b.id);
+}
+export function splitBill(amount, people) {
+  integer(people,1,30);
+  const base=Math.floor(amount/people);
+  return Array.from({length:people},(_,i)=>base+(i<amount%people?1:0));
+}
+function dispatch(state, table, now) {
+  requireValue(table?.order,'Selecciona una mesa abierta.');
+  const batches=new Map();
+  for (const line of table.order.lines) {
+    const qty=line.qty-(line.sent||0);
+    if (!qty) continue;
+    const station=stationFor(state.items.find(item=>item.id===line.item));
+    if (!batches.has(station)) batches.set(station,[]);
+    batches.get(station).push({name:line.name,qty});
+    line.sent=line.qty;
+  }
+  requireValue(batches.size,'La mesa no tiene productos nuevos para enviar.');
+  table.order.tickets ||= [];
+  for(const [station,lines] of batches) {
+    state.ticketSequence=(state.ticketSequence||0)+1;
+    table.order.tickets.push({id:state.ticketSequence,station,lines,stage:stages[0],created:now});
+  }
+}
+
 export function apply(current, action, now = new Date().toISOString()) {
   const state = structuredClone(current);
   const {type} = action;
@@ -36,6 +70,9 @@ export function apply(current, action, now = new Date().toISOString()) {
     case 'product': {
       requireValue(!action.item || item, 'Producto desconocido.');
       const values = {name:label(action.name),category:label(action.category),price:integer(action.price,1,10000000),available:action.available === true};
+      const station=action.station ?? stationFor(item || values);
+      requireValue(['Cocina','Barra'].includes(station),'Selecciona una estación válida.');
+      values.station=station;
       if (item) Object.assign(item, values);
       else state.items.push({id:state.items.length+1,...values});
       break;
@@ -54,14 +91,23 @@ export function apply(current, action, now = new Date().toISOString()) {
       requireValue(table?.order, 'Selecciona una mesa abierta.');
       const lines = table.order.lines;
       const index = integer(action.index,0,lines.length-1);
+      requireValue(lines[index].qty>(lines[index].sent||0),'Solo puedes retirar unidades pendientes de envío.');
       if (--lines[index].qty === 0) lines.splice(index,1);
       break;
+    }
+    case 'dispatch':
+      dispatch(state,table,now); break;
+    case 'advance': {
+      const ticket=state.tables.flatMap(t=>t.order?.tickets||[]).find(ticket=>ticket.id===action.ticket);
+      requireValue(ticket && ticket.stage===action.from && ticket.stage!==stages.at(-1),'Esta comanda ya cambió de estado.');
+      ticket.stage=stages[stages.indexOf(ticket.stage)+1]; break;
     }
     case 'release':
       requireValue(table?.order && !table.order.lines.length, 'Solo se puede liberar una cuenta vacía.');
       table.order=null; break;
     case 'pay':
       requireValue(table?.order?.lines.length && ['Efectivo','Tarjeta','Transferencia'].includes(action.method), 'Revisa la cuenta y el medio de pago.');
+      requireValue(!(table.order.tickets||[]).some(t=>t.stage!=='Entregada'),'Entrega las comandas antes de cerrar la mesa.');
       state.sales.push({id:state.sales.length+1,table:table.name,...table.order,method:action.method,closed:now,total:total(table.order.lines)});
       table.order=null; break;
     default: throw new Error('Operación desconocida.');

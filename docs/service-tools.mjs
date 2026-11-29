@@ -1,4 +1,4 @@
-import {total} from './domain.mjs';
+import {total,activeTickets} from './domain.mjs?v=3';
 
 export const money = value => new Intl.NumberFormat('es-CO',{
   style:'currency', currency:'COP', maximumFractionDigits:0
@@ -27,6 +27,10 @@ export function salesCsv(sales) {
 export function answer(state, question, now=new Date()) {
   const q=normalize(question);
   const occupied=state.tables.filter(t=>t.order);
+  if(/comanda|preparaci[oó]n|para entregar|para llevar/.test(q)){
+    const tickets=activeTickets(state).filter(t=>!q.includes('lista')||t.stage==='Lista');
+    return {text:tickets.length?tickets.map(t=>t.table+' · '+t.station+' · '+t.stage).join('\n'):'No hay comandas que coincidan.',page:'Comandas'};
+  }
   const product=state.items.find(i=>q.includes(normalize(i.name)));
   if(product) return {text:`${product.name} cuesta ${money(product.price)} y está ${product.available?'disponible':'agotado'}.`,page:'Carta'};
   if(/compart|whats|correo|export|excel|imprim/.test(q)) return {text:'En Integraciones puedes compartir la carta por WhatsApp o correo, imprimirla y exportar el historial de caja a CSV.',page:'Integraciones'};
